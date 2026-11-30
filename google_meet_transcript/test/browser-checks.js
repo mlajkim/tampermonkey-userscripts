@@ -341,6 +341,60 @@ try {
     control("capture").click();
     await until(() => control("recording-label").textContent.startsWith("Recording"), "retry starts native captions");
 
+    const captionDescription = document.createElement("span");
+    captionDescription.id = "native-caption-description";
+    captionDescription.hidden = true;
+    captionDescription.textContent = "Turn on captions (c)";
+    document.body.append(captionDescription);
+    const variants = [
+      ["short Japanese action", { "aria-label": "字幕をオン（c）" }],
+      ["alternate English action", { "aria-label": "Turn captions on (c)" }],
+      ["generic label with title", { "aria-label": "Captions", title: "Turn on captions (c)" }],
+      ["generic label with tooltip", { "aria-label": "Captions", "data-tooltip": "Turn on captions (c)" }],
+      ["tooltip text", { "data-tooltip-text": "Show captions (c)" }],
+      ["accessible description", { "aria-label": "Captions", "aria-description": "Turn on captions (c)" }],
+      ["linked accessible label", { "aria-labelledby": captionDescription.id }],
+      ["linked accessible description", { "aria-label": "Captions", "aria-describedby": captionDescription.id }],
+      ["linked tooltip", { "aria-label": "Captions", "data-tooltip-id": captionDescription.id }],
+      ["caption icon with pressed state", { "aria-pressed": "false" }, "closed_caption"],
+      ["caption icon with checked state", { "aria-checked": "false" }, "closed_caption_off"],
+    ];
+    const nativeAttributes = ["aria-label", "title", "data-tooltip", "data-tooltip-text", "aria-description", "aria-labelledby", "aria-describedby", "data-tooltip-id", "aria-pressed", "aria-checked"];
+    for (const [name, attributes, icon] of variants) {
+      region.hidden = true;
+      for (const attribute of nativeAttributes) captionToggle.removeAttribute(attribute);
+      captionToggle.textContent = icon || "Captions";
+      for (const [attribute, value] of Object.entries(attributes)) captionToggle.setAttribute(attribute, value);
+      await until(() => !control("capture").disabled && control("capture").textContent === "Start", `Start recognizes ${name}`);
+      const before = window.testState.captionClicks;
+      control("capture").click();
+      await until(() => !region.hidden && control("capture").textContent === "Pause", `Start operates ${name}`);
+      check(window.testState.captionClicks === before + 1, `Start enables Meet captions with ${name}`);
+    }
+    for (const attribute of nativeAttributes) captionToggle.removeAttribute(attribute);
+    captionToggle.textContent = "Captions";
+    captionToggle.setAttribute("aria-label", "Turn off captions (c)");
+    captionDescription.remove();
+
+    const inactiveDuplicate = document.createElement("button");
+    inactiveDuplicate.disabled = true;
+    inactiveDuplicate.setAttribute("aria-label", "Turn on captions (c)");
+    captionToggle.before(inactiveDuplicate);
+    await wait();
+    check(!control("capture").disabled && control("capture").textContent === "Pause",
+      "An inactive duplicate does not mask Meet's usable caption button");
+    inactiveDuplicate.remove();
+    captionToggle.setAttribute("aria-label", "Caption language");
+    captionToggle.setAttribute("aria-pressed", "false");
+    captionToggle.textContent = "closed_caption";
+    await wait();
+    check(control("capture").disabled && control("recording-label").textContent.startsWith("Recording"),
+      "Caption settings do not become an ON/OFF control even with a caption icon and pressed state");
+    captionToggle.textContent = "Captions";
+    captionToggle.removeAttribute("aria-pressed");
+    captionToggle.setAttribute("aria-label", "Turn off captions (c)");
+    await until(() => !control("capture").disabled, "restore native caption control");
+
     control("format").value = "md";
     wrapper.append(makeCaption("Sam", "<script>alert(1)</script> **literal**"));
     await wait();

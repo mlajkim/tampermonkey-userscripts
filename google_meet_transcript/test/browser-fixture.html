@@ -45,6 +45,9 @@
       const region = document.getElementById("captions");
       region.hidden = !region.hidden;
       captionToggle.setAttribute("aria-label", region.hidden ? "Turn on captions (c)" : "Turn off captions (c)");
+      for (const attribute of ["aria-pressed", "aria-checked"]) {
+        if (captionToggle.hasAttribute(attribute)) captionToggle.setAttribute(attribute, String(!region.hidden));
+      }
     }, 120);
   });
   // A default saved by an earlier script version must have no effect.

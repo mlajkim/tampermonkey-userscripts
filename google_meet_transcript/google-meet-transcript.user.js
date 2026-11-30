@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Meet Transcript
 // @namespace    https://github.com/mlajkim/tampermonkey-userscripts
-// @version      0.2.7
+// @version      0.2.8
 // @description  Automatically capture captions, back up every 30 minutes, and download on leaving.
 // @author       mlajkim
 // @match        https://meet.google.com/*
@@ -203,9 +203,10 @@ function exportFilename(room, format, now = Date.now(), final = false) {
 // src/captions.js
 
 const CAPTION_LABEL = /\b(?:captions?|subtitles?|transcripts?)\b|字幕|文字起こし|자막|스크립트/iu;
-const ENABLE_CAPTIONS = /^(?:turn on captions|字幕をオンにする|자막 (?:사용|사용 설정|켜기))$/iu;
-const DISABLE_CAPTIONS = /^(?:turn off captions|字幕をオフにする|자막 (?:사용 안함|사용 중지|끄기))$/iu;
-const CAPTION_TOGGLE = /^(?:captions|字幕|자막)$/iu;
+const ENABLE_CAPTIONS = /^(?:turn (?:on captions|captions on)|(?:enable|show) captions|字幕(?:を)?(?:オン(?:にする)?|表示(?:する)?)|자막(?:을)?\s*(?:사용(?: 설정)?|켜기))$/iu;
+const DISABLE_CAPTIONS = /^(?:turn (?:off captions|captions off)|(?:disable|hide) captions|字幕(?:を)?(?:オフ(?:にする)?|非表示(?:にする)?)|자막(?:을)?\s*(?:사용 안\s*함|사용 중지|끄기))$/iu;
+const CAPTION_TOGGLE = /^(?:(?:toggle )?(?:closed )?captions|字幕|자막)$/iu;
+const CAPTION_SETTINGS = /\blanguage\b|\bsettings?\b|言語|設定|언어|설정/iu;
 
 function textOf(element) {
   return cleanText(element?.innerText ?? element?.textContent ?? "");
@@ -227,19 +228,31 @@ function captionRegions(document) {
 // Meet's toolbar is authoritative even while its caption panel is catching up.
 // A visible panel is a read-only fallback when the toolbar is not recognized.
 function readMeetCaptions(document) {
+  let unavailable = null;
   for (const control of document.querySelectorAll('button, [role="button"]')) {
     if (hidden(control)) continue;
-    const label = cleanText(control.getAttribute("aria-label") || control.getAttribute("title") || textOf(control))
-      .replace(/\s*[（(][^()（）]*[）)]\s*$/u, "");
-    const onAction = ENABLE_CAPTIONS.test(label);
-    const offAction = DISABLE_CAPTIONS.test(label);
-    if (!onAction && !offAction && !CAPTION_TOGGLE.test(label)) continue;
+    // Meet can put the action in a tooltip while aria-label just says Captions.
+    const labels = ["aria-label", "title", "aria-description", "data-tooltip", "data-tooltip-text"]
+      .map((attribute) => control.getAttribute(attribute));
+    for (const attribute of ["aria-labelledby", "aria-describedby", "data-tooltip-id"]) {
+      labels.push((control.getAttribute(attribute) || "").split(/\s+/u)
+        .map((id) => textOf(document.getElementById(id))).join(" "));
+    }
+    labels.push(textOf(control));
+    const normalized = labels.map((label) => cleanText(label).replace(/\s*[（(][^()（）]*[）)]\s*$/u, ""));
+    const action = normalized.find((label) => ENABLE_CAPTIONS.test(label) || DISABLE_CAPTIONS.test(label));
+    const icon = /\bclosed_caption(?:_off)?\b/u.test(textOf(control)) &&
+      !normalized.some((label) => CAPTION_SETTINGS.test(label));
+    if (!action && !normalized.some((label) => CAPTION_TOGGLE.test(label)) && !icon) continue;
+    // An icon alone identifies the control, but does not prove it is on/off.
     const pressed = control.getAttribute("aria-pressed") ?? control.getAttribute("aria-checked");
-    const enabled = pressed === "true" ? true : pressed === "false" ? false : offAction ? true : onAction ? false : null;
+    const enabled = pressed === "true" ? true : pressed === "false" ? false : action ? DISABLE_CAPTIONS.test(action) : null;
     if (enabled === null) continue;
-    return { enabled, control, available: !control.disabled && control.getAttribute("aria-disabled") !== "true" };
+    const state = { enabled, control, available: !control.disabled && control.getAttribute("aria-disabled") !== "true" };
+    if (state.available) return state;
+    unavailable ??= state;
   }
-  return { enabled: captionRegions(document).length ? true : null, control: null, available: false };
+  return unavailable ?? { enabled: captionRegions(document).length ? true : null, control: null, available: false };
 }
 
 // Request a change through Meet, without predicting whether the click worked.
