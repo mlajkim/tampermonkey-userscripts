@@ -36,11 +36,18 @@
   if (!firstVisit) captionToggle.setAttribute("aria-label", "Turn off captions (c)");
   captionToggle.addEventListener("click", () => {
     window.testState.captionClicks += 1;
+    if (window.testState.ignoreNextCaptionClick) {
+      window.testState.ignoreNextCaptionClick = false;
+      return;
+    }
     // Meet can update its toolbar and caption panel asynchronously.
     setTimeout(() => {
       const region = document.getElementById("captions");
       region.hidden = !region.hidden;
       captionToggle.setAttribute("aria-label", region.hidden ? "Turn on captions (c)" : "Turn off captions (c)");
+      for (const attribute of ["aria-pressed", "aria-checked"]) {
+        if (captionToggle.hasAttribute(attribute)) captionToggle.setAttribute(attribute, String(!region.hidden));
+      }
     }, 120);
   });
   // A default saved by an earlier script version must have no effect.
