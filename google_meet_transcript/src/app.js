@@ -156,9 +156,11 @@ function startRoom(room) {
     const capturing = !finished && captions.enabled === true;
     const recording = capturing && regionFound;
     const language = recording ? readCaptionLanguage(document) : null;
-    const nextRecordingLabel = recording ? (language ? `Recording (${language})` : "Recording") : "Not recording";
-    if (recordingLabel.textContent !== nextRecordingLabel) {
+    const nextRecordingLabel = language ? `Recording in ${language.name}` : recording ? "Recording" : "Not recording";
+    const flagSuffix = language?.flag ? ` (${language.flag})` : "";
+    if (recordingLabel.textContent !== nextRecordingLabel + flagSuffix) {
       recordingLabel.textContent = nextRecordingLabel;
+      if (flagSuffix) recordingLabel.append(element("span", { "aria-hidden": "true" }, flagSuffix));
       placement.refresh();
     }
     recordingStatus.classList.toggle("recording", recording);

@@ -71,10 +71,10 @@ try {
     let languageClicks = 0;
     languageButton.addEventListener("click", () => { languageClicks += 1; });
     document.body.append(languageButton);
-    await until(() => control("recording-label").textContent === "Recording (Japanese)", "custom language control");
+    await until(() => control("recording-label").textContent === "Recording in Japanese (🇯🇵)", "custom language control");
     check(languageClicks === 0, "The selected language is read without opening or clicking Meet’s controls");
     languageButton.textContent = "Korean";
-    await until(() => control("recording-label").textContent === "Recording (Korean)", "changed custom language control");
+    await until(() => control("recording-label").textContent === "Recording in Korean (🇰🇷)", "changed custom language control");
 
     const region = document.getElementById("captions");
     region.replaceChildren();
@@ -83,12 +83,14 @@ try {
     await until(() => control("status").textContent === "Capturing · 1 captions", "room switch");
     check(control("panel-body").hidden && control("collapse").getAttribute("aria-expanded") === "false",
       "A different meeting always starts collapsed");
-    check(languageButton.textContent === "Korean" && languageClicks === 0 && control("recording-label").textContent === "Recording (Korean)",
+    check(languageButton.textContent === "Korean" && languageClicks === 0 && control("recording-label").textContent === "Recording in Korean (🇰🇷)",
       "Changing rooms keeps Meet’s selected language and updates only the recording status");
     control("download").click();
     check(saved().transcript.entries.length === expected, "Changing rooms preserves the previous room's log without collecting the new room");
     const nextRoom = JSON.parse(sessionStorage.getItem("google-meet-transcript:v1:klm-nopq-rst"));
     check(nextRoom.transcript.entries.length === 1 && nextRoom.transcript.entries[0].text === "A different room", "A different meeting starts capturing into an independent log");
+    languageButton.textContent = "Português (Brasil)";
+    await until(() => control("recording-label").textContent === "Recording in Português (Brasil)", "language without a mapped flag");
     languageButton.remove();
     await until(() => control("recording-label").textContent === "Recording", "language no longer observable");
     check(control("recording-label").textContent === "Recording", "An unavailable language falls back to Recording without claiming a stale language");
@@ -99,10 +101,10 @@ try {
       "Starting a new log keeps collecting according to Meet's unchanged caption state");
     finish();
   } else if (phase === "reload") {
-    check(meetLanguage().value === "en-US" && control("recording-label").textContent === "Recording (English (United States))",
+    check(meetLanguage().value === "en-US" && control("recording-label").textContent === "Recording in English (United States) (🇺🇸)",
       "Reload uses Meet’s current language instead of a previously stored script default");
     selectMeetLanguage("ja-JP");
-    check(control("recording-label").textContent === "Recording (Japanese)", "Changing the language in Meet updates the recording status immediately");
+    check(control("recording-label").textContent === "Recording in Japanese (🇯🇵)", "Changing the language in Meet updates the recording status immediately");
     check(control("panel-body").hidden && control("collapse").getAttribute("aria-expanded") === "false",
       "Reload starts collapsed even when the panel was previously expanded");
     await wait();
@@ -153,14 +155,16 @@ try {
     window.testState.offset += 60_000;
     await until(() => window.testState.downloads.length === 1, "first backup after 30 minutes of capture");
     check((await latestText()).includes("First caption"), "The first automatic backup runs after the full capture interval");
-    check(control("recording-label").textContent === "Recording (English (United States))",
+    check(control("recording-label").textContent === "Recording in English (United States) (🇺🇸)",
       "Recording status uses Meet's selected spoken language rather than the translated-caption language");
     check(!control("change-language") && !control("remember-language") && !control("clear-language"),
       "The panel has no language-changing or default-language controls");
     check(meetLanguage().value === "en-US" && window.testState.languageChanges === 0,
       "A legacy script default never changes Meet's selected language");
     selectMeetLanguage("ja-JP");
-    check(control("recording-label").textContent === "Recording (Japanese)", "Japanese language labels are displayed as Recording (Japanese)");
+    check(control("recording-label").textContent === "Recording in Japanese (🇯🇵)", "The collapsed panel shows the Japanese language name and flag");
+    check(control("recording-label").querySelector('[aria-hidden="true"]')?.textContent.trim() === "(🇯🇵)",
+      "Screen readers get the language name without an extra flag announcement");
     check(control("status").textContent === "Capturing · 1 captions", "Capture starts automatically on an already-loaded page");
     check(control("auto-finish").checked, "Final-download checkbox is enabled by default");
     check(control("panel-body").hidden && control("collapse").getAttribute("aria-expanded") === "false",
@@ -243,7 +247,7 @@ try {
     const clicksBeforePause = window.testState.captionClicks;
     control("capture").click();
     check(window.testState.captionClicks === clicksBeforePause + 1 && control("capture").disabled &&
-      control("recording-label").textContent === "Recording (Japanese)",
+      control("recording-label").textContent === "Recording in Japanese (🇯🇵)",
       "Pause clicks Meet's actual caption button and waits for its asynchronous state change");
     control("capture").click();
     check(window.testState.captionClicks === clicksBeforePause + 1, "Repeated clicks while Meet is updating do not toggle captions twice");
@@ -283,7 +287,7 @@ try {
       "Turning captions off with Meet's own button keeps them off and suspends periodic downloads");
     captionToggle.click();
     await until(() => control("capture").textContent === "Pause", "native caption ON reflected in panel");
-    check(control("recording-label").textContent === "Recording (Japanese)" && window.testState.captionClicks === captionClicks + 2,
+    check(control("recording-label").textContent === "Recording in Japanese (🇯🇵)" && window.testState.captionClicks === captionClicks + 2,
       "Turning captions on in Meet resumes recording without a panel click");
     await wait(1100);
     check(window.testState.downloads.length === downloadsBefore && saved().schedule.nextAt > Date.now() + 29 * 60_000,

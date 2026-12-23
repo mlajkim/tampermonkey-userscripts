@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Meet Transcript
 // @namespace    https://github.com/mlajkim/tampermonkey-userscripts
-// @version      0.2.8
+// @version      0.2.9
 // @description  Automatically capture captions, back up every 30 minutes, and download on leaving.
 // @author       mlajkim
 // @match        https://meet.google.com/*
@@ -470,6 +470,13 @@ function makePanelMovable(host, handle) {
 const LANGUAGE_LABEL = /(?:spoken|meeting|captions?|subtitles?)\s+language|字幕の?言語|会議の言語|音声言語|話されている言語|자막\s*언어|회의\s*언어|음성\s*언어|사용\s*언어/iu;
 const TRANSLATED_LABEL = /translat|翻訳|번역/iu;
 const LANGUAGE_CONTROLS = 'select, [role="combobox"], button, [role="button"]';
+const CAPTION_LANGUAGES = new Map([
+  ["ja", { name: "Japanese", flag: "🇯🇵" }],
+  ["ko", { name: "Korean", flag: "🇰🇷" }],
+  ["en", { name: "English", flag: "🇺🇸" }],
+  ["en-us", { name: "English (United States)", flag: "🇺🇸" }],
+  ["en-gb", { name: "English (United Kingdom)", flag: "🇬🇧" }],
+]);
 
 function languageText(node) {
   return (node?.innerText ?? node?.textContent ?? "").replace(/\s+/gu, " ").trim();
@@ -498,10 +505,8 @@ function captionLanguageKey(label) {
   return text;
 }
 
-function captionLanguageName(label) {
-  const names = { ja: "Japanese", ko: "Korean", en: "English",
-    "en-us": "English (United States)", "en-gb": "English (United Kingdom)" };
-  return names[captionLanguageKey(label)] || label;
+function captionLanguageDisplay(label) {
+  return CAPTION_LANGUAGES.get(captionLanguageKey(label)) ?? { name: label, flag: "" };
 }
 
 function languageValue(control) {
@@ -521,11 +526,11 @@ function readCaptionLanguage(document) {
     // Some Meet versions put a language-only button in the caption toolbar.
     const region = node.closest('[role="region"][aria-label], [role="log"][aria-label]');
     return region && /caption|subtitle|字幕|자막/iu.test(region.getAttribute("aria-label")) &&
-      /^(?:ja|ko|en|en-us|en-gb)$/u.test(captionLanguageKey(languageText(node)));
+      CAPTION_LANGUAGES.has(captionLanguageKey(languageText(node)));
   });
   if (!control) return null;
   const label = languageValue(control);
-  return label ? captionLanguageName(label) : null;
+  return label ? captionLanguageDisplay(label) : null;
 }
 
 // src/app.js
@@ -681,9 +686,11 @@ function startRoom(room) {
     const capturing = !finished && captions.enabled === true;
     const recording = capturing && regionFound;
     const language = recording ? readCaptionLanguage(document) : null;
-    const nextRecordingLabel = recording ? (language ? `Recording (${language})` : "Recording") : "Not recording";
-    if (recordingLabel.textContent !== nextRecordingLabel) {
+    const nextRecordingLabel = language ? `Recording in ${language.name}` : recording ? "Recording" : "Not recording";
+    const flagSuffix = language?.flag ? ` (${language.flag})` : "";
+    if (recordingLabel.textContent !== nextRecordingLabel + flagSuffix) {
       recordingLabel.textContent = nextRecordingLabel;
+      if (flagSuffix) recordingLabel.append(element("span", { "aria-hidden": "true" }, flagSuffix));
       placement.refresh();
     }
     recordingStatus.classList.toggle("recording", recording);

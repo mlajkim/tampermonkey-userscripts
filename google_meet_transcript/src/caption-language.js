@@ -1,6 +1,13 @@
 const LANGUAGE_LABEL = /(?:spoken|meeting|captions?|subtitles?)\s+language|字幕の?言語|会議の言語|音声言語|話されている言語|자막\s*언어|회의\s*언어|음성\s*언어|사용\s*언어/iu;
 const TRANSLATED_LABEL = /translat|翻訳|번역/iu;
 const LANGUAGE_CONTROLS = 'select, [role="combobox"], button, [role="button"]';
+const CAPTION_LANGUAGES = new Map([
+  ["ja", { name: "Japanese", flag: "🇯🇵" }],
+  ["ko", { name: "Korean", flag: "🇰🇷" }],
+  ["en", { name: "English", flag: "🇺🇸" }],
+  ["en-us", { name: "English (United States)", flag: "🇺🇸" }],
+  ["en-gb", { name: "English (United Kingdom)", flag: "🇬🇧" }],
+]);
 
 function languageText(node) {
   return (node?.innerText ?? node?.textContent ?? "").replace(/\s+/gu, " ").trim();
@@ -29,10 +36,8 @@ function captionLanguageKey(label) {
   return text;
 }
 
-export function captionLanguageName(label) {
-  const names = { ja: "Japanese", ko: "Korean", en: "English",
-    "en-us": "English (United States)", "en-gb": "English (United Kingdom)" };
-  return names[captionLanguageKey(label)] || label;
+export function captionLanguageDisplay(label) {
+  return CAPTION_LANGUAGES.get(captionLanguageKey(label)) ?? { name: label, flag: "" };
 }
 
 function languageValue(control) {
@@ -52,9 +57,9 @@ export function readCaptionLanguage(document) {
     // Some Meet versions put a language-only button in the caption toolbar.
     const region = node.closest('[role="region"][aria-label], [role="log"][aria-label]');
     return region && /caption|subtitle|字幕|자막/iu.test(region.getAttribute("aria-label")) &&
-      /^(?:ja|ko|en|en-us|en-gb)$/u.test(captionLanguageKey(languageText(node)));
+      CAPTION_LANGUAGES.has(captionLanguageKey(languageText(node)));
   });
   if (!control) return null;
   const label = languageValue(control);
-  return label ? captionLanguageName(label) : null;
+  return label ? captionLanguageDisplay(label) : null;
 }
